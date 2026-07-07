@@ -2,3 +2,7 @@
 /dist/
 /.DS_Store
 *.log
+
+# Agent/local execution notes
+plan.md
+docs/plan.md
