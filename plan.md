@@ -107,3 +107,6 @@ mac_rightclick/
 - 2026-07-07：用 `automator -i <临时目录> ~/Library/Services/MRC\ -\ New\ Text\ File.workflow` 执行已安装 workflow，成功创建 `Untitled Text.txt`。
 - 2026-07-07：提交 `da510a0 feat: add macOS right-click enhancer`，并推送到 `https://github.com/hhj-ai/mac_rightclick` 的 `main` 分支。
 - 2026-07-07：通过 `gh repo view` 确认远端仓库已非空，默认分支为 `main`。
+- 2026-07-07：最终验证阶段重新运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo build --release`，均通过。
+- 2026-07-07：最终验证阶段重新运行安装后 helper 的 `doctor`、9 个 workflow 的 `plutil -lint`、`automator -i <临时目录> MRC - New Text File.workflow`，均通过。
+- 2026-07-07：实际调用安装后的 `run open-terminal <临时目录>`，Terminal 返回新 tab/window 引用，说明 Terminal AppleScript 路径可执行。未自动启动 `claude/codex/opencode` 交互会话，避免占用用户终端；这三项共享同一 Terminal 打开路径，`doctor` 已确认 CLI 均存在。
