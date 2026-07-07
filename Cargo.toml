@@ -1,0 +1,15 @@
+[package]
+name = "mac-rightclick"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight macOS Finder right-click enhancements installed as Automator Quick Actions."
+license = "MIT"
+repository = "https://github.com/hhj-ai/mac_rightclick"
+
+[lib]
+name = "mac_rightclick"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mac-rightclick"
+path = "src/main.rs"
