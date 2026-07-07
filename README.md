@@ -1,6 +1,8 @@
 # mac-rightclick
 
-一个轻量的 macOS Finder 右键增强工具。实际动作由 Rust helper 完成，macOS 右键菜单由 `MacRightClick.app` 内嵌的 Finder Sync Extension 提供。
+一个轻量的 macOS Finder 右键增强工具。市面上已有一些右键助手类应用，但多数是收费软件，且功能对开发者来说偏冗余。`mac-rightclick` 用 Rust 实现，聚焦开发者常用的目录打开、CLI 启动和新建文件动作，开源免费。
+
+实际动作由 Rust helper 完成，macOS 右键菜单由 `MacRightClick.app` 内嵌的 Finder Sync Extension 提供。
 
 ## 功能
 
@@ -14,7 +16,7 @@
 - `New WPS PDF`：创建 `.pdf`
 - `New Text File`：创建 `.txt`
 
-WPS 类型清单参考了本机 `/Applications/wpsoffice.app/Contents/Info.plist`。工具内置 `wps-types` 命令列出已核对的 WPS Writer、Spreadsheet、Presentation、PDF/OFD 等扩展名。原生 `.wps/.et/.dps` 等旧格式记录在清单中，但首版不手写这些私有/旧格式模板；右键新建优先使用通用且可验证的 `.docx/.xlsx/.pptx/.pdf/.txt`。
+WPS 新建功能当前支持 `.docx/.xlsx/.pptx/.pdf/.txt`。工具内置 `wps-types` 命令，可列出已核对的 WPS Writer、Spreadsheet、Presentation、PDF/OFD 等扩展名。
 
 ## 安装 App
 
@@ -99,4 +101,4 @@ mac-rightclick run open-codex ~/Projects/example
 
 ## 说明
 
-现代 macOS 上，类似右键助手的应用通常通过 Finder Sync Extension 添加 Finder 右键菜单。Automator Quick Actions/Services 容易被系统折叠或需要在 Keyboard Shortcuts 里单独启用，所以当前默认方案已改为 `.app + .appex`。
+现代 macOS 上，Finder 右键菜单扩展通常通过 Finder Sync Extension 实现；本项目采用 `.app + .appex`，避免依赖容易被系统折叠的 Automator Quick Actions/Services。
