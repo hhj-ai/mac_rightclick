@@ -28,6 +28,7 @@ cargo build --release
 - 生成 `dist/MacRightClick.app`
 - 复制到 `/Applications/MacRightClick.app`
 - 注册并启用 Finder extension：`com.hhjai.macrightclick.findersync`
+- 清理开发构建产物 `dist/MacRightClick.app` 和旧版 `~/Applications/MacRightClick.app`，避免系统里显示两份
 - 移除旧版 Automator Services workflow，避免两套菜单混在一起
 - 重启 Finder
 
@@ -49,6 +50,14 @@ System Settings -> General -> Login Items & Extensions -> Extensions
 ```bash
 killall Finder
 ```
+
+菜单只会出现在 Finder 的真实文件夹视图里，例如 `Desktop`、`Downloads`、`Documents` 或具体磁盘目录；`Recents`、搜索结果、侧边栏项本身这类虚拟视图通常不会触发 Finder Sync 菜单。诊断时可以看扩展日志：
+
+```bash
+/usr/bin/log stream --style compact --predicate 'process == "MacRightClickFinderSync" OR eventMessage CONTAINS[c] "MacRightClick"'
+```
+
+看到 `MacRightClick monitoring /Users/<you>/...` 表示扩展已监控真实用户目录；右键真实目录时应出现 `MacRightClick menu requested`。
 
 ## 本地运行 App
 

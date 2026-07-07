@@ -158,6 +158,12 @@ fn run_doctor() -> Result<()> {
     let installed_app = app_bundle::default_installed_app_path()?;
     println!("installed app: {}", installed_app.display());
     println!("installed app exists: {}", installed_app.exists());
+    let legacy_app = app_bundle::legacy_user_installed_app_path()?;
+    println!("legacy user app: {}", legacy_app.display());
+    println!("legacy user app exists: {}", legacy_app.exists());
+    let development_app = app_bundle::bundle_layout(&app_bundle::default_dist_dir()).app_bundle;
+    println!("development app: {}", development_app.display());
+    println!("development app exists: {}", development_app.exists());
 
     let pluginkit = app_bundle::pluginkit_matches()?;
     if pluginkit.trim().is_empty() {

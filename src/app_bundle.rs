@@ -281,14 +281,17 @@ app.run()
 
 pub fn finder_sync_source() -> &'static str {
     r#"import Cocoa
+import Darwin
 import FinderSync
 
 @objc(FinderSync)
 class FinderSync: FIFinderSync {
     override init() {
         super.init()
-        FIFinderSyncController.default().directoryURLs = monitoredDirectories()
+        let directories = monitoredDirectories()
+        FIFinderSyncController.default().directoryURLs = directories
         NSLog("MacRightClick FinderSync launched from %@", Bundle.main.bundlePath as NSString)
+        NSLog("MacRightClick monitoring %@", directories.map { $0.path }.sorted().joined(separator: ", ") as NSString)
     }
 
     override var toolbarItemName: String {
@@ -304,6 +307,7 @@ class FinderSync: FIFinderSync {
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu {
+        NSLog("MacRightClick menu requested for %@", String(describing: menuKind) as NSString)
         let menu = NSMenu(title: "MacRightClick")
         addItem(menu, title: "Open Terminal Here", selector: #selector(openTerminal(_:)))
         addItem(menu, title: "Open Claude Code Here", selector: #selector(openClaude(_:)))
@@ -361,15 +365,40 @@ class FinderSync: FIFinderSync {
     }
 
     private func monitoredDirectories() -> Set<URL> {
+        let fileManager = FileManager.default
+        let homeURL = realUserHomeDirectory()
         var urls: Set<URL> = [
             URL(fileURLWithPath: "/"),
-            URL(fileURLWithPath: NSHomeDirectory()),
+            homeURL,
             URL(fileURLWithPath: "/Volumes")
         ]
-        for name in ["Desktop", "Documents", "Downloads"] {
-            urls.insert(URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(name))
+        for name in ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"] {
+            urls.insert(homeURL.appendingPathComponent(name, isDirectory: true))
+        }
+        urls.insert(homeURL.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true))
+        if let volumes = try? fileManager.contentsOfDirectory(
+            at: URL(fileURLWithPath: "/Volumes"),
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) {
+            for volume in volumes {
+                urls.insert(volume)
+            }
         }
         return urls
+    }
+
+    private func realUserHomeDirectory() -> URL {
+        // Finder Sync 在 sandbox 中运行，NSHomeDirectory() 会变成容器路径；这里取登录用户真实 home。
+        if let entry = getpwuid(getuid()), let directory = entry.pointee.pw_dir {
+            return URL(fileURLWithPath: String(cString: directory), isDirectory: true)
+        }
+        let sandboxHome = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        let path = sandboxHome.path
+        if let range = path.range(of: "/Library/Containers/") {
+            return URL(fileURLWithPath: String(path[..<range.lowerBound]), isDirectory: true)
+        }
+        return sandboxHome
     }
 
     private func selectedPaths() -> [String] {
@@ -380,7 +409,7 @@ class FinderSync: FIFinderSync {
         if let targeted = controller.targetedURL() {
             return [targeted.path]
         }
-        return [NSHomeDirectory()]
+        return [realUserHomeDirectory().path]
     }
 
     private func helperURL() -> URL {
@@ -390,9 +419,11 @@ class FinderSync: FIFinderSync {
     }
 
     private func runHelper(_ action: String) {
+        let paths = selectedPaths()
+        NSLog("MacRightClick running %@ for %@", action as NSString, paths.joined(separator: ", ") as NSString)
         let process = Process()
         process.executableURL = helperURL()
-        process.arguments = ["run", action] + selectedPaths()
+        process.arguments = ["run", action] + paths
         do {
             try process.run()
         } catch {
@@ -418,6 +449,27 @@ pub fn default_installed_app_path() -> Result<PathBuf> {
 
 pub fn legacy_user_installed_app_path() -> Result<PathBuf> {
     Ok(default_user_applications_dir()?.join(format!("{APP_NAME}.app")))
+}
+
+pub fn finder_extension_bundle_path(app_bundle: &Path) -> PathBuf {
+    app_bundle
+        .join("Contents")
+        .join("PlugIns")
+        .join(format!("{FINDER_EXTENSION_NAME}.appex"))
+}
+
+pub fn duplicate_app_bundle_cleanup_paths(
+    source_app_bundle: &Path,
+    target_app_bundle: &Path,
+) -> Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    push_cleanup_path(&mut paths, source_app_bundle, target_app_bundle);
+    push_cleanup_path(
+        &mut paths,
+        &legacy_user_installed_app_path()?,
+        target_app_bundle,
+    );
+    Ok(paths)
 }
 
 pub fn build_app_bundle(helper_executable: &Path, output_root: &Path) -> Result<AppBundleLayout> {
@@ -490,25 +542,17 @@ pub fn install_app_bundle(app_bundle: &Path, install_path: Option<&Path>) -> Res
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
+    stop_app_bundle_processes(&target);
     if target.exists() {
         fs::remove_dir_all(&target)?;
     }
     copy_dir_all(app_bundle, &target)?;
     register_launch_services_app(&target)?;
 
-    let extension = target
-        .join("Contents")
-        .join("PlugIns")
-        .join(format!("{FINDER_EXTENSION_NAME}.appex"));
-    let source_extension = app_bundle
-        .join("Contents")
-        .join("PlugIns")
-        .join(format!("{FINDER_EXTENSION_NAME}.appex"));
-    if source_extension != extension {
-        unregister_finder_extension_path(&source_extension);
-    }
+    let extension = finder_extension_bundle_path(&target);
     register_finder_extension(&extension)?;
     enable_finder_extension()?;
+    cleanup_duplicate_app_bundles(app_bundle, &target)?;
     restart_finder();
     Ok(target)
 }
@@ -593,6 +637,46 @@ fn unregister_finder_extension_path(extension_bundle: &Path) {
     let _ = Command::new("/usr/bin/pluginkit")
         .arg("-r")
         .arg(extension_bundle)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn cleanup_duplicate_app_bundles(source_app_bundle: &Path, target_app_bundle: &Path) -> Result<()> {
+    for path in duplicate_app_bundle_cleanup_paths(source_app_bundle, target_app_bundle)? {
+        stop_app_bundle_processes(&path);
+        unregister_finder_extension_path(&finder_extension_bundle_path(&path));
+        if path.exists() {
+            fs::remove_dir_all(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn push_cleanup_path(paths: &mut Vec<PathBuf>, candidate: &Path, target: &Path) {
+    if candidate == target || paths.iter().any(|path| path == candidate) {
+        return;
+    }
+    paths.push(candidate.to_path_buf());
+}
+
+fn stop_app_bundle_processes(app_bundle: &Path) {
+    let app_executable = app_bundle
+        .join("Contents")
+        .join("MacOS")
+        .join(APP_EXECUTABLE_NAME);
+    let extension_executable = finder_extension_bundle_path(app_bundle)
+        .join("Contents")
+        .join("MacOS")
+        .join(FINDER_EXTENSION_NAME);
+    kill_process_matching_path(&app_executable);
+    kill_process_matching_path(&extension_executable);
+}
+
+fn kill_process_matching_path(executable: &Path) {
+    let _ = Command::new("/usr/bin/pkill")
+        .arg("-f")
+        .arg(executable.as_os_str())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();

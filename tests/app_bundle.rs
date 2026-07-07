@@ -1,7 +1,9 @@
 use mac_rightclick::app_bundle::{
-    app_info_plist, bundle_layout, default_installed_app_path, finder_sync_entitlements_plist,
-    finder_sync_info_plist, finder_sync_source, finder_sync_swiftc_args, parse_codesign_identity,
-    APP_BUNDLE_ID, APP_NAME, FINDER_EXTENSION_BUNDLE_ID, FINDER_EXTENSION_NAME,
+    app_info_plist, bundle_layout, default_installed_app_path, duplicate_app_bundle_cleanup_paths,
+    finder_extension_bundle_path, finder_sync_entitlements_plist, finder_sync_info_plist,
+    finder_sync_source, finder_sync_swiftc_args, legacy_user_installed_app_path,
+    parse_codesign_identity, APP_BUNDLE_ID, APP_NAME, FINDER_EXTENSION_BUNDLE_ID,
+    FINDER_EXTENSION_NAME,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -84,11 +86,35 @@ fn bundle_layout_places_rust_helper_and_appex_in_standard_locations() {
 }
 
 #[test]
+fn finder_extension_path_is_derived_from_app_bundle() {
+    assert_eq!(
+        finder_extension_bundle_path(&PathBuf::from("/Applications/MacRightClick.app")),
+        PathBuf::from(
+            "/Applications/MacRightClick.app/Contents/PlugIns/MacRightClickFinderSync.appex"
+        )
+    );
+}
+
+#[test]
 fn default_install_path_uses_system_applications_for_pluginkit_discovery() {
     assert_eq!(
         default_installed_app_path().expect("default app path"),
         PathBuf::from("/Applications/MacRightClick.app")
     );
+}
+
+#[test]
+fn duplicate_cleanup_paths_include_development_and_legacy_apps() {
+    let source = temp_dir("source").join("dist/MacRightClick.app");
+    let target = default_installed_app_path().expect("default app path");
+    let cleanup_paths =
+        duplicate_app_bundle_cleanup_paths(&source, &target).expect("duplicate cleanup paths");
+
+    assert!(cleanup_paths.contains(&source));
+    assert!(
+        cleanup_paths.contains(&legacy_user_installed_app_path().expect("legacy user app path"))
+    );
+    assert!(!cleanup_paths.contains(&target));
 }
 
 #[test]
@@ -110,9 +136,15 @@ fn finder_sync_source_exposes_all_requested_context_actions() {
     }
 
     assert!(source.contains("FIFinderSyncController.default().directoryURLs"));
+    assert!(source.contains("getpwuid(getuid())"));
+    assert!(source.contains("realUserHomeDirectory()"));
+    assert!(source.contains("MacRightClick monitoring"));
     assert!(source.contains("menu(for menuKind: FIMenuKind)"));
+    assert!(source.contains("MacRightClick menu requested"));
+    assert!(source.contains("MacRightClick running"));
     assert!(source.contains("selectedItemURLs()"));
     assert!(source.contains("targetedURL()"));
+    assert!(source.contains("return [realUserHomeDirectory().path]"));
 }
 
 #[test]

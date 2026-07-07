@@ -85,6 +85,8 @@ fn doctor_reports_finder_extension_bundle_id() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("finder extension id: com.hhjai.macrightclick.findersync"));
+    assert!(stdout.contains("legacy user app:"));
+    assert!(stdout.contains("development app:"));
 }
 
 #[test]
