@@ -74,6 +74,17 @@ pub fn app_info_plist() -> String {
     <string>{APP_NAME}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>{APP_BUNDLE_ID}</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>macrightclick</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleSupportedPlatforms</key>
     <array>
         <string>MacOSX</string>
@@ -86,6 +97,8 @@ pub fn app_info_plist() -> String {
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>MacRightClick opens Terminal to run the selected command in the Finder directory.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
 </dict>
@@ -177,8 +190,32 @@ pub fn app_source() -> &'static str {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
+    private var handledLaunchURL = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleGetURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if !self.handledLaunchURL {
+                self.showMainWindow()
+            }
+        }
+    }
+
+    private func showMainWindow() {
+        if let window {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -193,6 +230,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentView = makeContentView()
         window.makeKeyAndOrderFront(nil)
         self.window = window
+    }
+
+    @objc private func handleGetURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        guard let value = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: value) else {
+            NSLog("MacRightClick received invalid URL event")
+            return
+        }
+        handledLaunchURL = true
+        handleActionURL(url)
+    }
+
+    private func handleActionURL(_ url: URL) {
+        guard url.scheme == "macrightclick", url.host == "run",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            NSLog("MacRightClick ignored unsupported URL %@", url.absoluteString as NSString)
+            return
+        }
+
+        let items = components.queryItems ?? []
+        guard let action = items.first(where: { $0.name == "action" })?.value, !action.isEmpty else {
+            NSLog("MacRightClick URL missing action")
+            return
+        }
+        let paths = items.filter { $0.name == "path" }.compactMap { $0.value }
+        runHelper(arguments: ["run", action] + paths, terminateWhenDone: window == nil)
     }
 
     private func makeContentView() -> NSView {
@@ -254,6 +317,34 @@ The Finder extension adds Terminal, Claude Code, Codex, OpenCode, and WPS new-fi
     private func finderExtensionPath() -> String {
         let appURL = Bundle.main.bundleURL
         return appURL.appendingPathComponent("Contents/PlugIns/MacRightClickFinderSync.appex").path
+    }
+
+    private func helperPath() -> String {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/mac-rightclick").path
+    }
+
+    private func runHelper(arguments: [String], terminateWhenDone: Bool) {
+        DispatchQueue.global(qos: .utility).async {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: self.helperPath())
+            process.arguments = arguments
+            let errorPipe = Pipe()
+            process.standardError = errorPipe
+            do {
+                try process.run()
+                process.waitUntilExit()
+                let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+                let errorText = String(data: errorData, encoding: .utf8) ?? ""
+                NSLog("MacRightClick helper exited %d %@", process.terminationStatus, errorText as NSString)
+            } catch {
+                NSLog("MacRightClick failed to run helper: %@", String(describing: error))
+            }
+            if terminateWhenDone {
+                DispatchQueue.main.async {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
     }
 
     private func runTool(_ path: String, _ arguments: [String]) {
@@ -323,39 +414,39 @@ class FinderSync: FIFinderSync {
     }
 
     @objc private func openTerminal(_ sender: Any?) {
-        runHelper("open-terminal")
+        runActionViaApp("open-terminal")
     }
 
     @objc private func openClaude(_ sender: Any?) {
-        runHelper("open-claude")
+        runActionViaApp("open-claude")
     }
 
     @objc private func openCodex(_ sender: Any?) {
-        runHelper("open-codex")
+        runActionViaApp("open-codex")
     }
 
     @objc private func openOpenCode(_ sender: Any?) {
-        runHelper("open-opencode")
+        runActionViaApp("open-opencode")
     }
 
     @objc private func newWpsWriter(_ sender: Any?) {
-        runHelper("new-wps-writer")
+        runActionViaApp("new-wps-writer")
     }
 
     @objc private func newWpsSpreadsheet(_ sender: Any?) {
-        runHelper("new-wps-spreadsheet")
+        runActionViaApp("new-wps-spreadsheet")
     }
 
     @objc private func newWpsPresentation(_ sender: Any?) {
-        runHelper("new-wps-presentation")
+        runActionViaApp("new-wps-presentation")
     }
 
     @objc private func newWpsPdf(_ sender: Any?) {
-        runHelper("new-wps-pdf")
+        runActionViaApp("new-wps-pdf")
     }
 
     @objc private func newTextFile(_ sender: Any?) {
-        runHelper("new-text-file")
+        runActionViaApp("new-text-file")
     }
 
     private func addItem(_ menu: NSMenu, title: String, selector: Selector) {
@@ -412,23 +503,20 @@ class FinderSync: FIFinderSync {
         return [realUserHomeDirectory().path]
     }
 
-    private func helperURL() -> URL {
-        let appexURL = Bundle.main.bundleURL
-        let contentsURL = appexURL.deletingLastPathComponent().deletingLastPathComponent()
-        return contentsURL.appendingPathComponent("MacOS/mac-rightclick")
-    }
-
-    private func runHelper(_ action: String) {
+    private func runActionViaApp(_ action: String) {
         let paths = selectedPaths()
-        NSLog("MacRightClick running %@ for %@", action as NSString, paths.joined(separator: ", ") as NSString)
-        let process = Process()
-        process.executableURL = helperURL()
-        process.arguments = ["run", action] + paths
-        do {
-            try process.run()
-        } catch {
-            NSLog("MacRightClick failed to run helper for %@: %@", action, String(describing: error))
+        NSLog("MacRightClick dispatching %@ for %@", action as NSString, paths.joined(separator: ", ") as NSString)
+        var components = URLComponents()
+        components.scheme = "macrightclick"
+        components.host = "run"
+        components.queryItems = [URLQueryItem(name: "action", value: action)] + paths.map {
+            URLQueryItem(name: "path", value: $0)
         }
+        guard let url = components.url else {
+            NSLog("MacRightClick failed to build action URL for %@", action as NSString)
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 }
 "#

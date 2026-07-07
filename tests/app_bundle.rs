@@ -42,6 +42,9 @@ fn app_and_finder_extension_plists_are_valid_and_identifiable() {
     assert!(app_plist.contains(APP_BUNDLE_ID));
     assert!(app_plist.contains(APP_NAME));
     assert!(app_plist.contains("<string>APPL</string>"));
+    assert!(app_plist.contains("CFBundleURLSchemes"));
+    assert!(app_plist.contains("<string>macrightclick</string>"));
+    assert!(app_plist.contains("NSAppleEventsUsageDescription"));
     assert_valid_plist(&app_plist, "AppInfo.plist");
 
     let extension_plist = finder_sync_info_plist();
@@ -141,10 +144,24 @@ fn finder_sync_source_exposes_all_requested_context_actions() {
     assert!(source.contains("MacRightClick monitoring"));
     assert!(source.contains("menu(for menuKind: FIMenuKind)"));
     assert!(source.contains("MacRightClick menu requested"));
-    assert!(source.contains("MacRightClick running"));
+    assert!(source.contains("runActionViaApp"));
+    assert!(source.contains("NSWorkspace.shared.open"));
+    assert!(source.contains("macrightclick"));
+    assert!(!source.contains("Process()"));
     assert!(source.contains("selectedItemURLs()"));
     assert!(source.contains("targetedURL()"));
     assert!(source.contains("return [realUserHomeDirectory().path]"));
+}
+
+#[test]
+fn app_source_handles_action_urls_outside_finder_sync_sandbox() {
+    let source = mac_rightclick::app_bundle::app_source();
+
+    assert!(source.contains("kInternetEventClass"));
+    assert!(source.contains("handleGetURLEvent"));
+    assert!(source.contains("macrightclick"));
+    assert!(source.contains("runHelper(arguments"));
+    assert!(source.contains("MacRightClick helper exited"));
 }
 
 #[test]

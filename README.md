@@ -59,6 +59,8 @@ killall Finder
 
 看到 `MacRightClick monitoring /Users/<you>/...` 表示扩展已监控真实用户目录；右键真实目录时应出现 `MacRightClick menu requested`。
 
+首次使用 `Open Terminal Here`、`Open Claude Code Here`、`Open Codex Here` 或 `Open OpenCode Here` 时，macOS 可能会提示允许 `MacRightClick` 控制 Terminal。需要允许，否则 Terminal 类动作会被系统 Automation 权限拦截。
+
 ## 本地运行 App
 
 ```bash
