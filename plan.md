@@ -105,3 +105,5 @@ mac_rightclick/
 - 2026-07-07：对已安装 workflow 的 `document.wflow` 执行 `plutil -lint`，9 个 plist 均为 OK。
 - 2026-07-07：用安装后的 helper 在临时目录创建 `.docx/.xlsx/.pptx/.pdf/.txt`，文件均生成，三个 OpenXML 文件通过 `unzip -t`。
 - 2026-07-07：用 `automator -i <临时目录> ~/Library/Services/MRC\ -\ New\ Text\ File.workflow` 执行已安装 workflow，成功创建 `Untitled Text.txt`。
+- 2026-07-07：提交 `da510a0 feat: add macOS right-click enhancer`，并推送到 `https://github.com/hhj-ai/mac_rightclick` 的 `main` 分支。
+- 2026-07-07：通过 `gh repo view` 确认远端仓库已非空，默认分支为 `main`。
