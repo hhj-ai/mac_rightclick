@@ -1,65 +1,85 @@
 # mac-rightclick
 
-一个轻量的 macOS Finder 右键增强工具。核心逻辑用 Rust 编写，通过安装 Automator Quick Actions 到 `~/Library/Services`，在 Finder 右键菜单的 “Quick Actions” 或 “Services” 区域提供常用入口。
+一个轻量的 macOS Finder 右键增强工具。实际动作由 Rust helper 完成，macOS 右键菜单由 `MacRightClick.app` 内嵌的 Finder Sync Extension 提供。
 
 ## 功能
 
-- `MRC - Open Terminal Here`
-- `MRC - Open Claude Code Here`
-- `MRC - Open Codex Here`
-- `MRC - Open OpenCode Here`
-- `MRC - New WPS Writer Document`：创建 `.docx`
-- `MRC - New WPS Spreadsheet`：创建 `.xlsx`
-- `MRC - New WPS Presentation`：创建 `.pptx`
-- `MRC - New WPS PDF`：创建 `.pdf`
-- `MRC - New Text File`：创建 `.txt`
+- `Open Terminal Here`
+- `Open Claude Code Here`
+- `Open Codex Here`
+- `Open OpenCode Here`
+- `New WPS Writer Document`：创建 `.docx`
+- `New WPS Spreadsheet`：创建 `.xlsx`
+- `New WPS Presentation`：创建 `.pptx`
+- `New WPS PDF`：创建 `.pdf`
+- `New Text File`：创建 `.txt`
 
 WPS 类型清单参考了本机 `/Applications/wpsoffice.app/Contents/Info.plist`。工具内置 `wps-types` 命令列出已核对的 WPS Writer、Spreadsheet、Presentation、PDF/OFD 等扩展名。原生 `.wps/.et/.dps` 等旧格式记录在清单中，但首版不手写这些私有/旧格式模板；右键新建优先使用通用且可验证的 `.docx/.xlsx/.pptx/.pdf/.txt`。
 
-## 安装
+## 安装 App
 
 ```bash
 cargo build --release
-./target/release/mac-rightclick install
+./target/release/mac-rightclick install-app
 ```
 
-`install` 会把当前二进制复制到稳定路径：
+`install-app` 会：
 
-```text
-~/Library/Application Support/mac-rightclick/mac-rightclick
-```
+- 生成 `dist/MacRightClick.app`
+- 复制到 `/Applications/MacRightClick.app`
+- 注册并启用 Finder extension：`com.hhjai.macrightclick.findersync`
+- 移除旧版 Automator Services workflow，避免两套菜单混在一起
+- 重启 Finder
 
-然后生成 workflow 到：
-
-```text
-~/Library/Services/
-```
-
-安装后可运行：
+安装后检查：
 
 ```bash
 ./target/release/mac-rightclick doctor
+pluginkit -m -A -D -v -p com.apple.FinderSync | grep -i MacRightClick
 ```
 
-如果 Finder 没有立刻显示菜单，打开 `System Settings -> Keyboard -> Keyboard Shortcuts -> Services` 检查 `MRC - ...` 项，或重启 Finder。
+如果 Finder 右键菜单还没显示，打开：
+
+```text
+System Settings -> General -> Login Items & Extensions -> Extensions
+```
+
+找到 `MacRightClickFinderSync` 并启用。启用后重启 Finder：
+
+```bash
+killall Finder
+```
+
+## 本地运行 App
+
+```bash
+./script/build_and_run.sh
+./script/build_and_run.sh --verify
+./script/build_and_run.sh --logs
+```
+
+Codex 的 Run action 已指向 `./script/build_and_run.sh`。
 
 ## 卸载
 
 ```bash
-~/Library/Application\ Support/mac-rightclick/mac-rightclick uninstall
+/Applications/MacRightClick.app/Contents/MacOS/mac-rightclick uninstall-app
 ```
 
 ## 命令
 
 ```bash
 mac-rightclick --help
+mac-rightclick build-app
+mac-rightclick install-app
+mac-rightclick uninstall-app
+mac-rightclick doctor
 mac-rightclick list-services
 mac-rightclick wps-types
-mac-rightclick doctor
 mac-rightclick run <action> [finder-path ...]
 ```
 
-`run` 是 workflow 内部调用入口，也可以手动测试：
+`run` 是 Finder extension 内部调用入口，也可以手动测试：
 
 ```bash
 mac-rightclick run new-wps-writer ~/Desktop
@@ -68,4 +88,4 @@ mac-rightclick run open-codex ~/Projects/example
 
 ## 说明
 
-macOS 不提供普通 CLI 直接注入 Finder 顶层右键菜单的稳定接口。这个项目选择更轻量、可本地安装和卸载的 Automator Quick Action 方案，因此菜单位置由 macOS 控制。
+现代 macOS 上，类似右键助手的应用通常通过 Finder Sync Extension 添加 Finder 右键菜单。Automator Quick Actions/Services 容易被系统折叠或需要在 Keyboard Shortcuts 里单独启用，所以当前默认方案已改为 `.app + .appex`。

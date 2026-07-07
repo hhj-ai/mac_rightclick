@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 用 Rust 实现一个轻量 macOS Finder 右键增强工具，安装 Open Terminal/Claude Code/Codex/OpenCode here 以及 WPS 新建文件相关菜单，并在本机验证后推送到 GitHub。
+**Goal:** 用 Rust 实现一个轻量 macOS Finder 右键增强工具，安装 Open Terminal/Claude Code/Codex/OpenCode here 以及 WPS 新建文件相关菜单，并在本机验证后推送到 GitHub；后续按用户反馈改成可注册 Finder Sync Extension 的 `.app`。
 
-**Architecture:** 使用 Rust CLI 生成 `~/Library/Services/*.workflow` Automator Quick Action；Finder 右键通过 macOS Services/Quick Actions 调用已安装的 Rust 二进制。Rust 负责安装/卸载/诊断、解析 Finder 传入路径、打开终端或 CLI、创建 WPS 相关文件模板。
+**Architecture:** 第一版使用 Rust CLI 生成 `~/Library/Services/*.workflow` Automator Quick Action；用户反馈 Finder 里看不到任何显示后，改为 `.app` 内嵌 Finder Sync Extension。Swift 只作为 macOS app/appex 系统壳，Rust helper 继续负责实际动作、路径解析、Terminal/CLI 打开和 WPS 文件生成。
 
-**Tech Stack:** Rust std-only CLI, macOS Automator workflow, AppleScript Terminal integration, local WPS Office metadata.
+**Tech Stack:** Rust std-only CLI, Swift/AppKit containing app, Swift FinderSync extension, AppleScript Terminal integration, local WPS Office metadata, pluginkit.
 
 ---
 
@@ -28,6 +28,7 @@
 - 全局指令要求中文沟通，代码标识符和命令保持英文。
 - 全局指令要求创建并持续更新 `plan.md`，记录真实执行历史、变更、验证和风险。
 - macOS 不允许普通 CLI 直接注入 Finder 顶层右键菜单；轻量方案采用 Automator Quick Action/Services。菜单可能显示在 Finder 右键的 “Quick Actions” 或 “Services” 区域，具体位置由 macOS 控制。
+- 2026-07-07 新约束：用户当前在 Finder 里看不到任何显示，要求“写成 app”，并要求参考右键助手类应用的做法。
 
 ## 当前项目结构
 
@@ -46,27 +47,27 @@ mac_rightclick/
 
 ## 计划步骤
 
-- [ ] 创建 Rust 项目骨架和测试。
-- [ ] 先写失败测试，覆盖服务定义、workflow 生成、路径解析、WPS 模板生成和 WPS 类型清单。
-- [ ] 实现 CLI：
+- [x] 创建 Rust 项目骨架和测试。
+- [x] 先写失败测试，覆盖服务定义、workflow 生成、路径解析、WPS 模板生成和 WPS 类型清单。
+- [x] 实现 CLI：
   - `install`
   - `uninstall`
   - `doctor`
   - `list-services`
   - `wps-types`
   - `run <action>` 内部供 workflow 调用
-- [ ] 生成 Automator `.workflow` 包，安装到 `~/Library/Services`。
-- [ ] 实现 Terminal/CLI 打开逻辑：
+- [x] 生成 Automator `.workflow` 包，安装到 `~/Library/Services`。
+- [x] 实现 Terminal/CLI 打开逻辑：
   - folder 直接使用
   - file 使用 parent directory
   - 无参数时尝试读取 Finder 当前窗口位置
-- [ ] 实现 WPS 新建文件：
+- [x] 实现 WPS 新建文件：
   - `.docx`
   - `.xlsx`
   - `.pptx`
   - `.pdf`
   - `.txt`
-- [ ] 本地验证：
+- [x] 本地验证：
   - `cargo test`
   - `cargo fmt --check`
   - `cargo clippy`
@@ -74,11 +75,26 @@ mac_rightclick/
   - `cargo run -- install`
   - `cargo run -- doctor`
   - 抽样执行 `run` 子命令创建文件
-- [ ] 提交并推送 GitHub。
+- [x] 提交并推送 GitHub。
+- [ ] 新增 `.app` 打包：
+  - `MacRightClick.app`
+  - `MacRightClick.app/Contents/MacOS/mac-rightclick` Rust helper
+  - `MacRightClick.app/Contents/PlugIns/MacRightClickFinderSync.appex`
+- [ ] Finder Sync Extension 返回右键菜单并调用 Rust helper：
+  - Open Terminal Here
+  - Open Claude Code Here
+  - Open Codex Here
+  - Open OpenCode Here
+  - New WPS Writer/Spreadsheet/Presentation/PDF/Text
+- [ ] 新增 `build-app`、`install-app`、`uninstall-app`、`doctor` 的 app/pluginkit 诊断。
+- [ ] 本机安装 app 到 `/Applications/MacRightClick.app`，注册/启用 extension，验证 `pluginkit` 能看到 extension。
+- [ ] 更新 README，提交并推送 GitHub。
 
 ## 风险和未知
 
 - Finder 右键菜单位置由 macOS 控制，Automator Quick Action 不能保证顶层显示。
+- Finder Sync Extension 也需要用户在 `System Settings -> General -> Login Items & Extensions -> Extensions -> Finder` 中启用；可尝试 `pluginkit -e use -i <bundle id>`，但最终仍受系统设置控制。
+- Finder Sync Extension 只对 `directoryURLs` 监控范围生效；为了接近“全局右键助手”，首版 app extension 会监控 `/`、`$HOME` 和 `/Volumes`。
 - Terminal/CLI 打开依赖 Terminal.app 和用户 PATH；`claude`、`codex`、`opencode` 缺失时 `doctor` 应提示。
 - WPS 原生 `.wps/.et/.dps` 格式不适合轻量手写模板；首版优先生成通用且有效的 OpenXML `.docx/.xlsx/.pptx`、PDF 和 TXT。
 - GitHub 推送依赖本机 git 凭据。
@@ -110,3 +126,23 @@ mac_rightclick/
 - 2026-07-07：最终验证阶段重新运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、`cargo build --release`，均通过。
 - 2026-07-07：最终验证阶段重新运行安装后 helper 的 `doctor`、9 个 workflow 的 `plutil -lint`、`automator -i <临时目录> MRC - New Text File.workflow`，均通过。
 - 2026-07-07：实际调用安装后的 `run open-terminal <临时目录>`，Terminal 返回新 tab/window 引用，说明 Terminal AppleScript 路径可执行。未自动启动 `claude/codex/opencode` 交互会话，避免占用用户终端；这三项共享同一 Terminal 打开路径，`doctor` 已确认 CLI 均存在。
+- 2026-07-07：用户反馈 Finder 里“看不到任何显示”，要求改成 app，并要求搜索右键助手做法。
+- 2026-07-07：联网核对 Apple Finder Sync 文档：Finder Sync Extension 可通过 `menuForMenuKind:` 为 Finder 项目、目录背景、侧边栏和工具栏菜单返回自定义 `NSMenu`；`targetedURL` 和 `selectedItemURLs` 只在菜单构建或菜单 action 中可靠。
+- 2026-07-07：核对 App Store “Context Menu” 描述：这类右键助手实现为 Finder extension，用户需要在系统 Extensions 中启用；找不到菜单时通常需要检查 extension 是否启用、路径是否加入偏好、重新开关 extension 或重启 Finder。
+- 2026-07-07：核对 `pluginkit` 资料：Finder extension 可用 `pluginkit -m` 查看，用 `pluginkit -e use -i <bundle id>` 尝试启用。
+- 2026-07-07：检查本机状态：`~/Library/Services` 下 9 个 MRC workflow 仍存在，但 `pluginkit -m | rg -i 'mac-rightclick|mrc|rightclick'` 无输出，说明当前实现不是 Finder extension，系统 Extensions 中不会有可启用项。
+- 2026-07-07：确认本机有 `Xcode 16.4`、`swiftc Apple Swift 6.1.2` 和 macOS 15.5 SDK；Xcode 内置 Finder Sync Extension 模板，包含 Swift `FIFinderSync` 子类和 `NSExtensionPointIdentifier = com.apple.FinderSync` 关键 plist。
+- 2026-07-07：新增 `tests/app_bundle.rs`，先确认缺少 `app_bundle` 模块导致测试失败；随后实现 app/appex Info.plist、bundle layout、Swift AppKit shell 和 Swift FinderSync shell。
+- 2026-07-07：新增 CLI 测试，先确认 help/doctor 缺少 app/Finder extension 信息失败；随后实现 `build-app`、`install-app`、`uninstall-app` 和 `doctor` 的 app/pluginkit 输出。
+- 2026-07-07：修正一次实现失误：`finder_sync_source()` 的 Rust raw string 结束符位置错误，导致打包函数被放进字符串；检查 `src/app_bundle.rs` 行号后移动结束符，`cargo test --test cli` 和完整 `cargo test` 通过。
+- 2026-07-07：新增 `script/build_and_run.sh` 和 `.codex/environments/environment.toml`，按 macOS app 技能要求提供统一 build/run 入口。
+- 2026-07-07：首次 `./script/build_and_run.sh --verify` 成功生成 `dist/MacRightClick.app`；`plutil`、`file`、`codesign` 检查 app/appex 结构正常。
+- 2026-07-07：首次 `install-app` 安装到 `~/Applications/MacRightClick.app` 后，`pluginkit` 查不到 extension。系统化调试发现同一 bundle 复制到 `/Applications/MacRightClick.app` 并执行 `lsregister -f` 后，`pluginkit -m -A -D -v -p com.apple.FinderSync` 能列出 `com.hhjai.macrightclick.findersync`。根因是 Finder/PlugInKit 对 Finder Sync Extension 的发现依赖 LaunchServices 记录和标准 `/Applications` 安装位置，`~/Applications` 不稳定。
+- 2026-07-07：将默认安装路径改为 `/Applications/MacRightClick.app`，并在 `install_app_bundle` 中先执行 LaunchServices `lsregister -f` 再执行 `pluginkit -a/-e use`。
+- 2026-07-07：发现 Finder 能发现 extension 但进程立即退出，日志报 `NSCocoaErrorDomain Code=4097`。对照 WPS extension 的 `nm`/`otool` 结果，确认 WPS 使用 Foundation 的 `_NSExtensionMain` 入口，而手工 `swiftc` 产物只有 Swift `_main`，导致 appex 启动后退出。
+- 2026-07-07：为 FinderSync Swift 编译增加 `-parse-as-library -Xlinker -e -Xlinker _NSExtensionMain`，新增测试锁定该编译参数；重新构建后 `nm` 显示 `_NSExtensionMain`，Finder 重启后 `pgrep` 可看到 `MacRightClickFinderSync` 进程，日志出现 `MacRightClick FinderSync launched from /Applications/MacRightClick.app/...`。
+- 2026-07-07：修正签名细节：使用 Apple Development 身份签名；appex 单独签入 sandbox entitlements；外层 app 不再用 `codesign --deep` 重签嵌套 appex，避免剥掉 entitlements。
+- 2026-07-07：最终 app 安装验证：`/Applications/MacRightClick.app` 可启动，`MacRightClickFinderSync` 由 Finder 拉起，`doctor` 显示 `pluginkit: + com.hhjai.macrightclick.findersync(0.2.0)`，旧 `~/Library/Services/MRC -*.workflow` 均已移除。
+- 2026-07-07：更新 README，默认安装方式改为 `install-app`，说明 System Settings 中启用 `MacRightClickFinderSync` 的路径和 `pluginkit` 检查命令。
+- 2026-07-07：发现 `build_and_run --verify` 打开的 `dist/MacRightClick.app` 也会被 PlugInKit 记录，造成开发版和 `/Applications` 版重复；在 `install_app_bundle` 中对源 `dist` appex 执行 `pluginkit -r`，重新安装后 `pluginkit -m -A -D -v -p com.apple.FinderSync` 只显示 `/Applications/MacRightClick.app` 这一份。
+- 2026-07-07：最终验证重新运行 `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`，均通过。完整测试包含 7 个 app bundle 测试、6 个 CLI 测试和既有 actions/services/templates/wps 测试。

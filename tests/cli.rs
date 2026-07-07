@@ -62,6 +62,32 @@ fn wps_types_prints_supported_extensions_and_creatable_flags() {
 }
 
 #[test]
+fn help_lists_app_bundle_commands() {
+    let output = Command::new(bin())
+        .arg("--help")
+        .output()
+        .expect("run help");
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("build-app"));
+    assert!(stdout.contains("install-app"));
+    assert!(stdout.contains("uninstall-app"));
+}
+
+#[test]
+fn doctor_reports_finder_extension_bundle_id() {
+    let output = Command::new(bin())
+        .arg("doctor")
+        .output()
+        .expect("run doctor");
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("finder extension id: com.hhjai.macrightclick.findersync"));
+}
+
+#[test]
 fn run_new_text_file_creates_file_in_selected_directory() {
     let dir = temp_dir("new-text");
     let output = Command::new(bin())

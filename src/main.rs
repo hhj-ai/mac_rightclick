@@ -1,4 +1,5 @@
 use mac_rightclick::actions;
+use mac_rightclick::app_bundle;
 use mac_rightclick::error::Result;
 use mac_rightclick::services;
 use mac_rightclick::wps;
@@ -29,6 +30,37 @@ fn real_main() -> Result<()> {
             println!("Installed {} Finder services:", installed.len());
             for path in installed {
                 println!("  {}", path.display());
+            }
+        }
+        "build-app" => {
+            let executable = std::env::current_exe()?;
+            let layout =
+                app_bundle::build_app_bundle(&executable, &app_bundle::default_dist_dir())?;
+            println!("Built app: {}", layout.app_bundle.display());
+            println!(
+                "Finder extension: {}",
+                layout.finder_extension_bundle.display()
+            );
+        }
+        "install-app" => {
+            let executable = std::env::current_exe()?;
+            let layout =
+                app_bundle::build_app_bundle(&executable, &app_bundle::default_dist_dir())?;
+            let installed = app_bundle::install_app_bundle(&layout.app_bundle, None)?;
+            let removed_services = services::uninstall_services(None)?;
+            println!("Installed app: {}", installed.display());
+            println!(
+                "Finder extension id: {}",
+                app_bundle::FINDER_EXTENSION_BUNDLE_ID
+            );
+            println!("Removed legacy services: {}", removed_services.len());
+            println!("Open the app once, then enable MacRightClickFinderSync in System Settings if it is not visible in Finder yet.");
+        }
+        "uninstall-app" => {
+            let removed = app_bundle::uninstall_app_bundle(None)?;
+            match removed {
+                Some(path) => println!("Removed app: {}", path.display()),
+                None => println!("App was not installed"),
             }
         }
         "uninstall" => {
@@ -89,6 +121,9 @@ Lightweight macOS Finder right-click enhancements backed by Rust.
 
 Usage:
   mac-rightclick install
+  mac-rightclick build-app
+  mac-rightclick install-app
+  mac-rightclick uninstall-app
   mac-rightclick uninstall
   mac-rightclick doctor
   mac-rightclick list-services
@@ -113,6 +148,23 @@ fn run_doctor() -> Result<()> {
     let executable = std::env::current_exe()?;
     println!("binary: {}", executable.display());
     println!("binary exists: {}", executable.exists());
+    println!("app name: {}", app_bundle::APP_NAME);
+    println!("app bundle id: {}", app_bundle::APP_BUNDLE_ID);
+    println!(
+        "finder extension id: {}",
+        app_bundle::FINDER_EXTENSION_BUNDLE_ID
+    );
+
+    let installed_app = app_bundle::default_installed_app_path()?;
+    println!("installed app: {}", installed_app.display());
+    println!("installed app exists: {}", installed_app.exists());
+
+    let pluginkit = app_bundle::pluginkit_matches()?;
+    if pluginkit.trim().is_empty() {
+        println!("pluginkit: finder extension not registered");
+    } else {
+        println!("pluginkit: {}", pluginkit.trim());
+    }
 
     let services_dir = services::default_services_dir()?;
     println!("services dir: {}", services_dir.display());
