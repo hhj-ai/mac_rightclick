@@ -96,7 +96,7 @@ pub fn service_definitions() -> Vec<ServiceDefinition> {
         ServiceDefinition::new(OpenClaude, Open, "Open Claude Code Here"),
         ServiceDefinition::new(OpenCodex, Open, "Open Codex Here"),
         ServiceDefinition::new(OpenOpenCode, Open, "Open OpenCode Here"),
-        ServiceDefinition::new(OpenVsCode, Open, "Open VS Code Here"),
+        ServiceDefinition::new(OpenVsCode, Open, "Open VSCode Here"),
         ServiceDefinition::new(NewWpsWriter, NewFile, "New WPS Writer Document"),
         ServiceDefinition::new(NewWpsSpreadsheet, NewFile, "New WPS Spreadsheet"),
         ServiceDefinition::new(NewWpsPresentation, NewFile, "New WPS Presentation"),
