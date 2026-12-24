@@ -16,6 +16,7 @@ fn service_definitions_cover_requested_context_menu_actions() {
             "MRC - Open Claude Code Here",
             "MRC - Open Codex Here",
             "MRC - Open OpenCode Here",
+            "MRC - Open VS Code Here",
             "MRC - New WPS Writer Document",
             "MRC - New WPS Spreadsheet",
             "MRC - New WPS Presentation",

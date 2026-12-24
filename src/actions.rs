@@ -6,6 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub const VSCODE_BUNDLE_ID: &str = "com.microsoft.VSCode";
+
 pub fn run_action<I, S>(action_name: &str, args: I) -> Result<()>
 where
     I: IntoIterator<Item = S>,
@@ -24,6 +26,9 @@ where
                 .cli_tool()
                 .ok_or_else(|| format!("no CLI configured for action: {action_name}"))?;
             open_cli_here(tool, args)?;
+        }
+        ServiceAction::OpenVsCode => {
+            open_vscode_here(args)?;
         }
         ServiceAction::NewWpsWriter => {
             create_new_template(WpsTemplateKind::Docx, args)?;
@@ -127,6 +132,33 @@ where
     let dir = target_directory_from_args(args)?;
     run_terminal_command(&dir, &cli_shell_command(tool))?;
     Ok(dir)
+}
+
+/// Opens the target folder in Visual Studio Code.
+///
+/// 通过 bundle id 启动，不依赖 PATH 里的 `code` 命令，也不需要经过 Terminal。
+pub fn open_vscode_here<I, S>(args: I) -> Result<PathBuf>
+where
+    I: IntoIterator<Item = S>,
+    S: Into<OsString>,
+{
+    let dir = target_directory_from_args(args)?;
+    let output = Command::new("/usr/bin/open")
+        .arg("-b")
+        .arg(VSCODE_BUNDLE_ID)
+        .arg(&dir)
+        .output()?;
+
+    if output.status.success() {
+        return Ok(dir);
+    }
+
+    Err(format!(
+        "could not open {} in Visual Studio Code (is it installed?): {}",
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr).trim()
+    )
+    .into())
 }
 
 pub fn create_new_template<I, S>(kind: WpsTemplateKind, args: I) -> Result<PathBuf>

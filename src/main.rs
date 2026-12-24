@@ -193,6 +193,17 @@ fn run_doctor() -> Result<()> {
         }
     }
 
+    let vscode_path = Path::new("/Applications/Visual Studio Code.app");
+    println!(
+        "vscode: {}\t{}",
+        vscode_path.display(),
+        if vscode_path.exists() {
+            "installed"
+        } else {
+            "missing"
+        }
+    );
+
     let wps_path = Path::new("/Applications/wpsoffice.app");
     println!(
         "wps: {}\t{}",

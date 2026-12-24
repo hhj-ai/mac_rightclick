@@ -43,6 +43,7 @@ fn list_services_prints_all_finder_actions() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("MRC - Open Terminal Here"));
     assert!(stdout.contains("MRC - Open Claude Code Here"));
+    assert!(stdout.contains("open-vscode\tMRC - Open VS Code Here"));
     assert!(stdout.contains("MRC - New WPS Presentation"));
 }
 

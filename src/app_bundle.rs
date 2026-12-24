@@ -275,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let body = NSTextField(wrappingLabelWithString: """
 Open System Settings -> General -> Login Items & Extensions -> Extensions -> Finder, then enable MacRightClickFinderSync if it is not already enabled.
 
-The Finder extension adds Terminal, Claude Code, Codex, OpenCode, and WPS new-file actions to Finder's right-click menu.
+The Finder extension adds Terminal, Claude Code, Codex, OpenCode, VS Code, and WPS new-file actions to Finder's right-click menu.
 """)
         body.font = NSFont.systemFont(ofSize: 14)
 

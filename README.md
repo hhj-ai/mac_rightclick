@@ -10,11 +10,16 @@
 - `Open Claude Code Here`
 - `Open Codex Here`
 - `Open OpenCode Here`
+- `Open VS Code Here`：用 VS Code 打开当前文件夹（选中文件时打开其所在文件夹）
 - `New WPS Writer Document`：创建 `.docx`
 - `New WPS Spreadsheet`：创建 `.xlsx`
 - `New WPS Presentation`：创建 `.pptx`
 - `New WPS PDF`：创建 `.pdf`
 - `New Text File`：创建 `.txt`
+
+`Open Claude Code Here`、`Open Codex Here`、`Open OpenCode Here` 会在 Terminal 中进入对应目录再启动 CLI；退出 CLI（例如按 Ctrl-C）后会回到该目录的 shell，可以继续输入命令。
+
+`Open VS Code Here` 通过 bundle id `com.microsoft.VSCode` 启动 VS Code，不需要把 `code` 命令加入 PATH。
 
 WPS 新建功能当前支持 `.docx/.xlsx/.pptx/.pdf/.txt`。工具内置 `wps-types` 命令，可列出已核对的 WPS Writer、Spreadsheet、Presentation、PDF/OFD 等扩展名。
 
@@ -97,6 +102,7 @@ mac-rightclick run <action> [finder-path ...]
 ```bash
 mac-rightclick run new-wps-writer ~/Desktop
 mac-rightclick run open-codex ~/Projects/example
+mac-rightclick run open-vscode ~/Projects/example
 ```
 
 ## 说明
