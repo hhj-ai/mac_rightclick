@@ -1,4 +1,4 @@
-use mac_rightclick::actions::{target_directory_from_args, unique_child_path};
+use mac_rightclick::actions::{cli_shell_command, target_directory_from_args, unique_child_path};
 use std::fs;
 use std::path::PathBuf;
 
@@ -35,4 +35,16 @@ fn unique_child_path_never_overwrites_existing_files() {
         unique_child_path(&dir, "Untitled", "docx"),
         dir.join("Untitled 3.docx")
     );
+}
+
+#[test]
+fn cli_command_keeps_the_shell_alive_after_the_cli_exits() {
+    for tool in ["claude", "codex", "opencode"] {
+        let command = cli_shell_command(tool);
+        assert_eq!(command, tool);
+        assert!(
+            !command.contains("exec"),
+            "exec would replace the shell and end the Terminal session with the CLI"
+        );
+    }
 }

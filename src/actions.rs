@@ -112,13 +112,20 @@ where
     Ok(dir)
 }
 
+/// Shell command typed into Terminal for a CLI launcher.
+///
+/// 不使用 `exec`：CLI 退出（例如 Ctrl-C）后要回到当前目录的 shell，而不是让窗口变成「进程已结束」。
+pub fn cli_shell_command(tool: &str) -> String {
+    tool.to_string()
+}
+
 pub fn open_cli_here<I, S>(tool: &str, args: I) -> Result<PathBuf>
 where
     I: IntoIterator<Item = S>,
     S: Into<OsString>,
 {
     let dir = target_directory_from_args(args)?;
-    run_terminal_command(&dir, &format!("exec {tool}"))?;
+    run_terminal_command(&dir, &cli_shell_command(tool))?;
     Ok(dir)
 }
 
