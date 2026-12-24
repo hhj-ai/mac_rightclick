@@ -2,9 +2,10 @@ use mac_rightclick::app_bundle::{
     app_info_plist, bundle_layout, default_installed_app_path, duplicate_app_bundle_cleanup_paths,
     finder_extension_bundle_path, finder_sync_entitlements_plist, finder_sync_info_plist,
     finder_sync_source, finder_sync_swiftc_args, legacy_user_installed_app_path,
-    parse_codesign_identity, APP_BUNDLE_ID, APP_NAME, FINDER_EXTENSION_BUNDLE_ID,
+    parse_codesign_identity, APP_BUNDLE_ID, APP_NAME, BUNDLE_VERSION, FINDER_EXTENSION_BUNDLE_ID,
     FINDER_EXTENSION_NAME,
 };
+use mac_rightclick::services::service_definitions;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -45,6 +46,7 @@ fn app_and_finder_extension_plists_are_valid_and_identifiable() {
     assert!(app_plist.contains("CFBundleURLSchemes"));
     assert!(app_plist.contains("<string>macrightclick</string>"));
     assert!(app_plist.contains("NSAppleEventsUsageDescription"));
+    assert!(app_plist.contains(&format!("<string>{BUNDLE_VERSION}</string>")));
     assert_valid_plist(&app_plist, "AppInfo.plist");
 
     let extension_plist = finder_sync_info_plist();
@@ -53,6 +55,7 @@ fn app_and_finder_extension_plists_are_valid_and_identifiable() {
     assert!(extension_plist.contains("<string>XPC!</string>"));
     assert!(extension_plist.contains("<string>com.apple.FinderSync</string>"));
     assert!(extension_plist.contains("<string>FinderSync</string>"));
+    assert!(extension_plist.contains(&format!("<string>{BUNDLE_VERSION}</string>")));
     assert_valid_plist(&extension_plist, "ExtensionInfo.plist");
 }
 
@@ -124,19 +127,26 @@ fn duplicate_cleanup_paths_include_development_and_legacy_apps() {
 fn finder_sync_source_exposes_all_requested_context_actions() {
     let source = finder_sync_source();
 
-    for action in [
-        "open-terminal",
-        "open-claude",
-        "open-codex",
-        "open-opencode",
-        "new-wps-writer",
-        "new-wps-spreadsheet",
-        "new-wps-presentation",
-        "new-wps-pdf",
-        "new-text-file",
-    ] {
-        assert!(source.contains(action), "missing action {action}");
+    let definitions = service_definitions();
+    assert!(!definitions.is_empty());
+    for definition in &definitions {
+        let action = definition.action.run_argument();
+        assert!(
+            source.contains(&format!("runActionViaApp(\"{action}\")")),
+            "missing action {action}"
+        );
+        assert!(
+            source.contains(&format!("title: \"{}\"", definition.menu_title)),
+            "missing menu title {}",
+            definition.menu_title
+        );
     }
+    assert!(!source.contains("{{"), "unresolved template placeholder");
+    assert_eq!(
+        source.matches("NSMenuItem.separator()").count(),
+        1,
+        "open and new-file groups are separated once"
+    );
 
     assert!(source.contains("FIFinderSyncController.default().directoryURLs"));
     assert!(source.contains("getpwuid(getuid())"));

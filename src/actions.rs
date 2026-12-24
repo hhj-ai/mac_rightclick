@@ -19,14 +19,11 @@ where
         ServiceAction::OpenTerminal => {
             open_terminal_here(args)?;
         }
-        ServiceAction::OpenClaude => {
-            open_cli_here("claude", args)?;
-        }
-        ServiceAction::OpenCodex => {
-            open_cli_here("codex", args)?;
-        }
-        ServiceAction::OpenOpenCode => {
-            open_cli_here("opencode", args)?;
+        ServiceAction::OpenClaude | ServiceAction::OpenCodex | ServiceAction::OpenOpenCode => {
+            let tool = action
+                .cli_tool()
+                .ok_or_else(|| format!("no CLI configured for action: {action_name}"))?;
+            open_cli_here(tool, args)?;
         }
         ServiceAction::NewWpsWriter => {
             create_new_template(WpsTemplateKind::Docx, args)?;
@@ -185,12 +182,27 @@ end tell"#;
 }
 
 fn run_terminal_command(dir: &Path, command: &str) -> Result<()> {
+    // Terminal 未运行时，启动会自带一个空窗口；复用它，避免再开第二个窗口。
     let script = r#"on run argv
     set targetDir to item 1 of argv
     set commandText to item 2 of argv
+    set shellCommand to "cd " & quoted form of targetDir & "; " & commandText
+    set wasRunning to application "Terminal" is running
     tell application "Terminal"
         activate
-        do script "cd " & quoted form of targetDir & "; " & commandText
+        if wasRunning then
+            do script shellCommand
+        else
+            repeat 20 times
+                if (count of windows) > 0 then exit repeat
+                delay 0.1
+            end repeat
+            if (count of windows) > 0 then
+                do script shellCommand in window 1
+            else
+                do script shellCommand
+            end if
+        end if
     end tell
 end run"#;
 

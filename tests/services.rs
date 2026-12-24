@@ -7,7 +7,7 @@ use std::process::Command;
 #[test]
 fn service_definitions_cover_requested_context_menu_actions() {
     let services = service_definitions();
-    let labels: Vec<_> = services.iter().map(|service| service.label).collect();
+    let labels: Vec<_> = services.iter().map(|service| service.label()).collect();
 
     assert_eq!(
         labels,

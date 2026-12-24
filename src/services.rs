@@ -31,6 +31,16 @@ impl ServiceAction {
         }
     }
 
+    /// Name of the terminal CLI this action launches, if it is a CLI launcher.
+    pub fn cli_tool(self) -> Option<&'static str> {
+        match self {
+            ServiceAction::OpenClaude => Some("claude"),
+            ServiceAction::OpenCodex => Some("codex"),
+            ServiceAction::OpenOpenCode => Some("opencode"),
+            _ => None,
+        }
+    }
+
     pub fn from_run_argument(value: &str) -> Option<Self> {
         service_definitions()
             .into_iter()
@@ -39,70 +49,56 @@ impl ServiceAction {
     }
 }
 
+/// Finder 右键菜单里的分组；不同分组之间插入分隔线。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuGroup {
+    Open,
+    NewFile,
+}
+
+/// 单个右键动作的完整定义：Finder 菜单、CLI 帮助、旧版 Automator workflow 都从这里生成。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServiceDefinition {
-    pub label: &'static str,
-    pub workflow_name: &'static str,
+    pub menu_title: &'static str,
     pub action: ServiceAction,
+    pub group: MenuGroup,
     pub accepts_finder_items: bool,
 }
 
+impl ServiceDefinition {
+    const fn new(action: ServiceAction, group: MenuGroup, menu_title: &'static str) -> Self {
+        Self {
+            menu_title,
+            action,
+            group,
+            accepts_finder_items: true,
+        }
+    }
+
+    /// 旧版 Automator Service 的显示名（带 "MRC - " 前缀，避免和系统服务重名）。
+    pub fn label(&self) -> String {
+        format!("MRC - {}", self.menu_title)
+    }
+
+    pub fn workflow_name(&self) -> String {
+        format!("{}.workflow", self.label())
+    }
+}
+
 pub fn service_definitions() -> Vec<ServiceDefinition> {
+    use MenuGroup::{NewFile, Open};
+    use ServiceAction::*;
+
     vec![
-        ServiceDefinition {
-            label: "MRC - Open Terminal Here",
-            workflow_name: "MRC - Open Terminal Here.workflow",
-            action: ServiceAction::OpenTerminal,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - Open Claude Code Here",
-            workflow_name: "MRC - Open Claude Code Here.workflow",
-            action: ServiceAction::OpenClaude,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - Open Codex Here",
-            workflow_name: "MRC - Open Codex Here.workflow",
-            action: ServiceAction::OpenCodex,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - Open OpenCode Here",
-            workflow_name: "MRC - Open OpenCode Here.workflow",
-            action: ServiceAction::OpenOpenCode,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - New WPS Writer Document",
-            workflow_name: "MRC - New WPS Writer Document.workflow",
-            action: ServiceAction::NewWpsWriter,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - New WPS Spreadsheet",
-            workflow_name: "MRC - New WPS Spreadsheet.workflow",
-            action: ServiceAction::NewWpsSpreadsheet,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - New WPS Presentation",
-            workflow_name: "MRC - New WPS Presentation.workflow",
-            action: ServiceAction::NewWpsPresentation,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - New WPS PDF",
-            workflow_name: "MRC - New WPS PDF.workflow",
-            action: ServiceAction::NewWpsPdf,
-            accepts_finder_items: true,
-        },
-        ServiceDefinition {
-            label: "MRC - New Text File",
-            workflow_name: "MRC - New Text File.workflow",
-            action: ServiceAction::NewTextFile,
-            accepts_finder_items: true,
-        },
+        ServiceDefinition::new(OpenTerminal, Open, "Open Terminal Here"),
+        ServiceDefinition::new(OpenClaude, Open, "Open Claude Code Here"),
+        ServiceDefinition::new(OpenCodex, Open, "Open Codex Here"),
+        ServiceDefinition::new(OpenOpenCode, Open, "Open OpenCode Here"),
+        ServiceDefinition::new(NewWpsWriter, NewFile, "New WPS Writer Document"),
+        ServiceDefinition::new(NewWpsSpreadsheet, NewFile, "New WPS Spreadsheet"),
+        ServiceDefinition::new(NewWpsPresentation, NewFile, "New WPS Presentation"),
+        ServiceDefinition::new(NewWpsPdf, NewFile, "New WPS PDF"),
+        ServiceDefinition::new(NewTextFile, NewFile, "New Text File"),
     ]
 }
 
@@ -160,7 +156,7 @@ pub fn install_services(
 
     let mut installed = Vec::new();
     for service in service_definitions() {
-        let workflow_dir = dir.join(service.workflow_name);
+        let workflow_dir = dir.join(service.workflow_name());
         let contents_dir = workflow_dir.join("Contents");
         if workflow_dir.exists() {
             fs::remove_dir_all(&workflow_dir)?;
@@ -188,7 +184,7 @@ pub fn uninstall_services(services_dir: Option<&Path>) -> Result<Vec<PathBuf>> {
 
     let mut removed = Vec::new();
     for service in service_definitions() {
-        let workflow_dir = dir.join(service.workflow_name);
+        let workflow_dir = dir.join(service.workflow_name());
         if workflow_dir.exists() {
             fs::remove_dir_all(&workflow_dir)?;
             removed.push(workflow_dir);
@@ -205,7 +201,7 @@ pub fn installed_service_paths(services_dir: Option<&Path>) -> Result<Vec<PathBu
         .unwrap_or(default_services_dir()?);
     Ok(service_definitions()
         .into_iter()
-        .map(|service| dir.join(service.workflow_name))
+        .map(|service| dir.join(service.workflow_name()))
         .collect())
 }
 
@@ -328,7 +324,7 @@ fn workflow_info_plist(service: &ServiceDefinition) -> String {
 </dict>
 </plist>
 "#,
-        label = escape_xml(service.label)
+        label = escape_xml(&service.label())
     )
 }
 

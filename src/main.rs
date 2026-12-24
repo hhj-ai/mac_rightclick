@@ -79,7 +79,7 @@ fn real_main() -> Result<()> {
         }
         "list-services" => {
             for service in services::service_definitions() {
-                println!("{}\t{}", service.action.run_argument(), service.label);
+                println!("{}\t{}", service.action.run_argument(), service.label());
             }
         }
         "wps-types" => {
@@ -130,18 +130,11 @@ Usage:
   mac-rightclick wps-types
   mac-rightclick run <action> [finder-path ...]
 
-Actions:
-  open-terminal
-  open-claude
-  open-codex
-  open-opencode
-  new-wps-writer
-  new-wps-spreadsheet
-  new-wps-presentation
-  new-wps-pdf
-  new-text-file
-"#
+Actions:"#
     );
+    for service in services::service_definitions() {
+        println!("  {}", service.action.run_argument());
+    }
 }
 
 fn run_doctor() -> Result<()> {
@@ -190,7 +183,10 @@ fn run_doctor() -> Result<()> {
         );
     }
 
-    for tool in ["claude", "codex", "opencode"] {
+    let cli_tools = services::service_definitions()
+        .into_iter()
+        .filter_map(|service| service.action.cli_tool());
+    for tool in cli_tools {
         match find_in_path(tool) {
             Some(path) => println!("cli: {tool}\t{}", path.display()),
             None => println!("cli: {tool}\tmissing from PATH"),

@@ -1,4 +1,5 @@
 use crate::error::Result;
+use crate::services::{service_definitions, ServiceDefinition};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -10,6 +11,8 @@ pub const APP_BUNDLE_ID: &str = "com.hhjai.macrightclick";
 pub const FINDER_EXTENSION_NAME: &str = "MacRightClickFinderSync";
 pub const FINDER_EXTENSION_BUNDLE_ID: &str = "com.hhjai.macrightclick.findersync";
 pub const FINDER_EXTENSION_PRINCIPAL_CLASS: &str = "FinderSync";
+/// App 与 Finder 扩展的版本号统一取自 Cargo.toml。
+pub const BUNDLE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppBundleLayout {
@@ -90,9 +93,9 @@ pub fn app_info_plist() -> String {
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>{BUNDLE_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>{BUNDLE_VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSHighResolutionCapable</key>
@@ -132,9 +135,9 @@ pub fn finder_sync_info_plist() -> String {
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
+    <string>{BUNDLE_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>{BUNDLE_VERSION}</string>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>LSUIElement</key>
@@ -330,17 +333,31 @@ The Finder extension adds Terminal, Claude Code, Codex, OpenCode, and WPS new-fi
             process.arguments = arguments
             let errorPipe = Pipe()
             process.standardError = errorPipe
+            var failure: String?
             do {
                 try process.run()
                 process.waitUntilExit()
                 let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
                 let errorText = String(data: errorData, encoding: .utf8) ?? ""
                 NSLog("MacRightClick helper exited %d %@", process.terminationStatus, errorText as NSString)
+                if process.terminationStatus != 0 {
+                    failure = errorText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if failure?.isEmpty ?? true {
+                        failure = "Action failed with exit code \(process.terminationStatus)."
+                    }
+                }
             } catch {
                 NSLog("MacRightClick failed to run helper: %@", String(describing: error))
+                failure = "Failed to run helper: \(error.localizedDescription)"
             }
-            if terminateWhenDone {
-                DispatchQueue.main.async {
+            let failureMessage = failure
+            DispatchQueue.main.async {
+                if let failure = failureMessage {
+                    // 动作失败时给用户可见提示，而不是只写日志。
+                    NSApp.activate(ignoringOtherApps: true)
+                    self.showMessage(failure)
+                }
+                if terminateWhenDone {
                     NSApp.terminate(nil)
                 }
             }
@@ -370,8 +387,61 @@ app.run()
 "#
 }
 
-pub fn finder_sync_source() -> &'static str {
-    r#"import Cocoa
+/// Swift 方法名：`open-claude` -> `runOpenClaude`。
+fn swift_selector_name(definition: &ServiceDefinition) -> String {
+    let mut name = String::from("run");
+    for part in definition.action.run_argument().split('-') {
+        let mut chars = part.chars();
+        if let Some(first) = chars.next() {
+            name.extend(first.to_uppercase());
+            name.push_str(chars.as_str());
+        }
+    }
+    name
+}
+
+fn finder_sync_menu_items(definitions: &[ServiceDefinition]) -> String {
+    let mut lines = String::new();
+    let mut previous_group = None;
+    for definition in definitions {
+        if previous_group.is_some_and(|group| group != definition.group) {
+            lines.push_str("        menu.addItem(NSMenuItem.separator())\n");
+        }
+        previous_group = Some(definition.group);
+        lines.push_str(&format!(
+            "        addItem(menu, title: \"{}\", selector: #selector({}(_:)))\n",
+            definition.menu_title,
+            swift_selector_name(definition)
+        ));
+    }
+    lines
+}
+
+fn finder_sync_action_methods(definitions: &[ServiceDefinition]) -> String {
+    definitions
+        .iter()
+        .map(|definition| {
+            format!(
+                "    @objc private func {}(_ sender: Any?) {{\n        runActionViaApp(\"{}\")\n    }}\n\n",
+                swift_selector_name(definition),
+                definition.action.run_argument()
+            )
+        })
+        .collect()
+}
+
+/// Finder Sync 扩展源码；菜单项和对应的 @objc 方法由 `service_definitions()` 生成。
+pub fn finder_sync_source() -> String {
+    let definitions = service_definitions();
+    FINDER_SYNC_TEMPLATE
+        .replace("{{MENU_ITEMS}}", &finder_sync_menu_items(&definitions))
+        .replace(
+            "{{ACTION_METHODS}}",
+            &finder_sync_action_methods(&definitions),
+        )
+}
+
+const FINDER_SYNC_TEMPLATE: &str = r#"import Cocoa
 import Darwin
 import FinderSync
 
@@ -400,56 +470,10 @@ class FinderSync: FIFinderSync {
     override func menu(for menuKind: FIMenuKind) -> NSMenu {
         NSLog("MacRightClick menu requested for %@", String(describing: menuKind) as NSString)
         let menu = NSMenu(title: "MacRightClick")
-        addItem(menu, title: "Open Terminal Here", selector: #selector(openTerminal(_:)))
-        addItem(menu, title: "Open Claude Code Here", selector: #selector(openClaude(_:)))
-        addItem(menu, title: "Open Codex Here", selector: #selector(openCodex(_:)))
-        addItem(menu, title: "Open OpenCode Here", selector: #selector(openOpenCode(_:)))
-        menu.addItem(NSMenuItem.separator())
-        addItem(menu, title: "New WPS Writer Document", selector: #selector(newWpsWriter(_:)))
-        addItem(menu, title: "New WPS Spreadsheet", selector: #selector(newWpsSpreadsheet(_:)))
-        addItem(menu, title: "New WPS Presentation", selector: #selector(newWpsPresentation(_:)))
-        addItem(menu, title: "New WPS PDF", selector: #selector(newWpsPdf(_:)))
-        addItem(menu, title: "New Text File", selector: #selector(newTextFile(_:)))
-        return menu
+{{MENU_ITEMS}}        return menu
     }
 
-    @objc private func openTerminal(_ sender: Any?) {
-        runActionViaApp("open-terminal")
-    }
-
-    @objc private func openClaude(_ sender: Any?) {
-        runActionViaApp("open-claude")
-    }
-
-    @objc private func openCodex(_ sender: Any?) {
-        runActionViaApp("open-codex")
-    }
-
-    @objc private func openOpenCode(_ sender: Any?) {
-        runActionViaApp("open-opencode")
-    }
-
-    @objc private func newWpsWriter(_ sender: Any?) {
-        runActionViaApp("new-wps-writer")
-    }
-
-    @objc private func newWpsSpreadsheet(_ sender: Any?) {
-        runActionViaApp("new-wps-spreadsheet")
-    }
-
-    @objc private func newWpsPresentation(_ sender: Any?) {
-        runActionViaApp("new-wps-presentation")
-    }
-
-    @objc private func newWpsPdf(_ sender: Any?) {
-        runActionViaApp("new-wps-pdf")
-    }
-
-    @objc private func newTextFile(_ sender: Any?) {
-        runActionViaApp("new-text-file")
-    }
-
-    private func addItem(_ menu: NSMenu, title: String, selector: Selector) {
+{{ACTION_METHODS}}    private func addItem(_ menu: NSMenu, title: String, selector: Selector) {
         let item = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         item.target = self
         menu.addItem(item)
@@ -519,8 +543,7 @@ class FinderSync: FIFinderSync {
         NSWorkspace.shared.open(url)
     }
 }
-"#
-}
+"#;
 
 pub fn default_dist_dir() -> PathBuf {
     PathBuf::from("dist")
